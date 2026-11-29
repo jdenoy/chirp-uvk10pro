@@ -91,6 +91,11 @@ READ_REQ, READ_RSP, WRITE_REQ, WRITE_RSP = 707, 708, 709, 710
 AUTH_REQ, AUTH_RSP, REBOOT_REQ = 725, 726, 1501
 
 
+# NOTE: the inner MSG_HEADER.u16MsgLen used below does not match the vendor
+# spec's "length excluding the 4-byte header" for CONN_REQ (spec says 24) nor
+# WRITE_REQ (spec says 140); READ_REQ (12) and REBOOT (0) are already correct.
+# The firmware tested ignores this field, so these values are left exactly as
+# confirmed working and must only be corrected alongside a hardware re-test.
 def msg_conn_req(magic, utc):
     return struct.pack("<HHII4B3I", CONN_REQ, 4, magic, utc, 0, 0, 0, 0, 0, 0, 0)
 
@@ -100,10 +105,10 @@ def parse_conn_rsp(p):
     if t != CONN_RSP:
         raise FrameError("unexpected connect response type %d" % t)
     ver = p[4:20].split(b"\0")[0].decode("utf-8", "replace")
-    pwd, lock, model = p[20], p[21], p[22]
+    pwd, lock, params_version = p[20], p[21], p[22]
     rand_wire = p[24:40]
     return dict(version=ver, password_set=pwd == 1, start_lock=lock == 1,
-                model=model, rand_wire=rand_wire)
+                params_version=params_version, rand_wire=rand_wire)
 
 
 def msg_read_req(addr, length, magic):
@@ -228,7 +233,8 @@ struct {
   u8   tail_tone;
   u8   bluetooth;
   u8   call_permission_tone;
-  ul16 utc;
+  u8   utc;
+  u8   resv_utc;
   u8   radio_rx_mode;
   u8   backlight_trx;
   u8   res11;
@@ -415,7 +421,12 @@ struct {
 # Read plan for the channel area only (v1). Flag table first, then used records.
 # (Blocks not modelled are left as 0xFF in the image.)
 
+# The radio stores 3 power levels (raw 0/1/2): in channel mode Low/Mid/High,
+# in VFO mode Low/High/Ultra. CHIRP uses one global list, so all three are
+# modelled by raw index (watts are nominal). Previously only 2 were modelled,
+# which silently wrote "High" as raw 1 (= Medium power on the radio).
 POWER_LEVELS = [chirp_common.PowerLevel("Low", watts=1.0),
+                chirp_common.PowerLevel("Mid", watts=3.0),
                 chirp_common.PowerLevel("High", watts=5.0)]
 
 # 14 VFOs as CHIRP special channels. Record index = 2*band + side.
@@ -435,9 +446,9 @@ APRS_TX_CH = ["Current"] + ["APRS Tx %d" % i for i in range(1, 9)]
 # --- General settings value tables --------------------------------------
 SIDE_KEYS = ["None", "Power select", "Monitor", "Scan", "VOX", "Alarm",
              "FM radio", "1750 Hz tone", "APRS beacon TX", "APRS message",
-             "GPS switch", "Bluetooth switch"]
+             "GPS switch", "Bluetooth switch", "Display time"]
 AB = ["A", "B"]
-CHN_DISP = ["Frequency", "Channel ID", "Name"]
+CHN_DISP = ["Frequency", "Channel ID", "Name", "Frequency + name"]
 PWRON_DISP = ["Full screen", "Welcome text", "Battery voltage", "Picture",
               "None"]
 BACKLIGHT = ["Off", "1 s", "2 s", "3 s", "4 s", "5 s", "10 s", "15 s", "20 s",
@@ -521,7 +532,7 @@ GEN_SPEC = [
     ("radio", "gps", "GPS", "bool", None),
     ("radio", "radio_rx_mode", "Broadcast RX mode", "list", RADIO_RX_MODE),
     ("radio", "fm_freq_rang", "FM broadcast range", "list", FM_RANGE),
-    ("radio", "cw_pitch", "CW pitch (Hz)", "int", (400, 1000)),
+    ("radio", "cw_pitch", "CW pitch (Hz)", "int", (400, 1500)),
     ("radio", "noaa_scan", "NOAA auto search", "bool", None),
     ("radio", "noaa_sq", "NOAA squelch", "int", (0, 9)),
     ("radio", "utc", "Time zone", "list", TZ),
@@ -709,7 +720,7 @@ class UVK10Pro(chirp_common.CloneModeRadio):
         rf.valid_power_levels = POWER_LEVELS
         rf.valid_duplexes = ["", "+", "-"]
         rf.valid_skips = ["", "S"]
-        rf.valid_name_length = 16
+        rf.valid_name_length = 10
         rf.valid_characters = chirp_common.CHARSET_ASCII
         rf.valid_bands = [(lo * 1000000, hi * 1000000) for lo, hi in BANDS_MHZ]
         rf.memory_bounds = (1, NUM_CHANNELS)
@@ -746,12 +757,14 @@ class UVK10Pro(chirp_common.CloneModeRadio):
                 "No reply to the connect message. Is this a UV-K10 Pro, cable "
                 "seated, radio on?")
         info = parse_conn_rsp(p)
-        LOG.info("UV-K10 Pro: version=%s model=%d password=%s",
-                 info["version"], info["model"], info["password_set"])
-        if info["model"] != 0:
+        LOG.info("UV-K10 Pro: version=%s params_version=%d password=%s",
+                 info["version"], info["params_version"], info["password_set"])
+        if info["params_version"] != 0:
             raise errors.RadioError(
-                "Radio reports parameter set %d, not a UV-K10 Pro (0)."
-                % info["model"])
+                "Radio reports parameter-structure version %d; this driver "
+                "only supports version 0. A newer version means the memory "
+                "layout changed and the driver needs updating."
+                % info["params_version"])
         if info["password_set"]:
             raise errors.RadioError(
                 "This radio has a CPS password set. v1 of this driver does not "
@@ -1294,7 +1307,8 @@ class UVK10Pro(chirp_common.CloneModeRadio):
 
         # power
         pwr = int(ch.power)
-        mem.power = POWER_LEVELS[1] if pwr >= 1 else POWER_LEVELS[0]
+        mem.power = (POWER_LEVELS[pwr] if 0 <= pwr < len(POWER_LEVELS)
+                     else POWER_LEVELS[0])
 
         # squelch / skip
         mem.skip = "S" if int(ch.scanlist) == 0xFF else ""
@@ -1412,7 +1426,9 @@ class UVK10Pro(chirp_common.CloneModeRadio):
         mem.offset = int(v.freq_diff) * 10 if fdir else 0
         mem.mode = "AM" if int(v.demode) == 1 else \
             ("NFM" if int(v.band) == 1 else "FM")
-        mem.power = POWER_LEVELS[1] if int(v.power) >= 1 else POWER_LEVELS[0]
+        vp = int(v.power)
+        mem.power = (POWER_LEVELS[vp] if 0 <= vp < len(POWER_LEVELS)
+                     else POWER_LEVELS[0])
         self._decode_tone(mem, v)
         self._decode_extra(mem, v, is_vfo=True)
         mem.immutable = ["name"]
@@ -1432,7 +1448,8 @@ class UVK10Pro(chirp_common.CloneModeRadio):
             v.freq_dir, v.freq_diff = 0, 0
         v.band = 1 if mem.mode == "NFM" else 0
         v.demode = 1 if mem.mode == "AM" else 0
-        v.power = 1 if mem.power == POWER_LEVELS[1] else 0
+        v.power = (POWER_LEVELS.index(mem.power)
+                   if mem.power in POWER_LEVELS else 0)
         self._encode_tone(mem, v)
         self._encode_extra(mem, v, is_vfo=True)
 
@@ -1475,10 +1492,11 @@ class UVK10Pro(chirp_common.CloneModeRadio):
 
         ch.band = 1 if mem.mode == "NFM" else 0
         ch.demode = 1 if mem.mode == "AM" else 0
-        ch.power = 1 if mem.power == POWER_LEVELS[1] else 0
+        ch.power = (POWER_LEVELS.index(mem.power)
+                    if mem.power in POWER_LEVELS else 0)
         ch.scanlist = 0xFF if mem.skip == "S" else 32  # 32 = all channels
 
-        name = (mem.name or "").encode("ascii", "ignore")[:16]
+        name = (mem.name or "").encode("ascii", "ignore")[:10]
         ch.name.set_raw(name.ljust(16, b"\x00"))
 
         self._encode_tone(mem, ch)
