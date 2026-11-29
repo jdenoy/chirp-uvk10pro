@@ -713,7 +713,7 @@ class UVK10Pro(chirp_common.CloneModeRadio):
         # The radio's VFO step set, limited to steps CHIRP models.
         rf.valid_tuning_steps = [1.0, 2.5, 5.0, 6.25, 8.33, 9.0,
                                  10.0, 12.5, 15.0, 20.0, 25.0]
-        rf.valid_modes = ["FM", "NFM", "AM"]
+        rf.valid_modes = ["FM", "NFM", "AM", "CW"]
         rf.valid_tmodes = ["", "Tone", "TSQL", "DTCS", "Cross"]
         rf.valid_cross_modes = ["Tone->Tone", "Tone->DTCS", "DTCS->Tone",
                                 "->Tone", "->DTCS", "DTCS->", "DTCS->DTCS"]
@@ -1293,10 +1293,12 @@ class UVK10Pro(chirp_common.CloneModeRadio):
             mem.duplex = ""
             mem.offset = 0
 
-        # mode
+        # mode: demode 0=FM (wide/narrow via band flag), 1=AM, 2=CW
         demode = int(ch.demode)
         if demode == 1:
             mem.mode = "AM"
+        elif demode == 2:
+            mem.mode = "CW"
         else:
             mem.mode = "NFM" if int(ch.band) == 1 else "FM"
 
@@ -1424,8 +1426,9 @@ class UVK10Pro(chirp_common.CloneModeRadio):
         fdir = int(v.freq_dir)
         mem.duplex = {1: "+", 2: "-"}.get(fdir, "")
         mem.offset = int(v.freq_diff) * 10 if fdir else 0
-        mem.mode = "AM" if int(v.demode) == 1 else \
-            ("NFM" if int(v.band) == 1 else "FM")
+        vdem = int(v.demode)
+        mem.mode = "AM" if vdem == 1 else ("CW" if vdem == 2 else (
+            "NFM" if int(v.band) == 1 else "FM"))
         vp = int(v.power)
         mem.power = (POWER_LEVELS[vp] if 0 <= vp < len(POWER_LEVELS)
                      else POWER_LEVELS[0])
@@ -1447,7 +1450,7 @@ class UVK10Pro(chirp_common.CloneModeRadio):
         else:
             v.freq_dir, v.freq_diff = 0, 0
         v.band = 1 if mem.mode == "NFM" else 0
-        v.demode = 1 if mem.mode == "AM" else 0
+        v.demode = {"AM": 1, "CW": 2}.get(mem.mode, 0)
         v.power = (POWER_LEVELS.index(mem.power)
                    if mem.power in POWER_LEVELS else 0)
         self._encode_tone(mem, v)
@@ -1491,7 +1494,7 @@ class UVK10Pro(chirp_common.CloneModeRadio):
             ch.freq_diff = 0
 
         ch.band = 1 if mem.mode == "NFM" else 0
-        ch.demode = 1 if mem.mode == "AM" else 0
+        ch.demode = {"AM": 1, "CW": 2}.get(mem.mode, 0)
         ch.power = (POWER_LEVELS.index(mem.power)
                     if mem.power in POWER_LEVELS else 0)
         ch.scanlist = 0xFF if mem.skip == "S" else 32  # 32 = all channels
