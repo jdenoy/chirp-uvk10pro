@@ -21,9 +21,12 @@ downloaded image (**File ▸ Save**) before your first upload.
 ## What it does
 
 - **Memory channels (1–999):** frequency, offset/duplex, CTCSS/DCS (with split
-  polarity), bandwidth, FM/NFM/AM mode, power, name, scan skip, and per-channel
-  extras (busy lockout, reverse, PTT-ID, scrambler, signaling, squelch, APRS
-  beacon/RX/TX channel, scan-list membership).
+  polarity), bandwidth, FM/NFM/AM/SSB/CW mode, power, name, scan skip, and
+  per-channel extras (busy lockout, reverse, PTT-ID, scrambler, signaling,
+  squelch, APRS beacon/RX/TX channel, scan-list membership).
+  The radio has a single SSB mode: choosing **USB** or **LSB** in CHIRP both
+  select it and show as **SSB** on the radio (a channel read back from the
+  radio appears as USB, since the radio does not store the sideband).
 - **VFOs:** the 14 A/B-per-band VFOs as CHIRP special channels.
 - **Settings:** a full tree, grouped as Basic, Display, Side keys, Radio,
   DTMF, 5-Tone, APRS, Broadcast, APRS messages, DTMF contacts, 5-tone contacts
@@ -57,7 +60,8 @@ GPLv3. See the header of `uvk10pro.py`.
 - Power: all three radio levels (Low / Mid / High) instead of two; "High" no
   longer writes medium power.
 - Add side-key function "Display time" and channel-display "Frequency + name".
-- Add CW channel mode.
+- Add SSB and CW channel modes. The radio has one SSB mode: USB and LSB both
+  map to it and show as SSB on the radio.
 - CW pitch up to 1500 Hz; channel name capped at 10 characters.
 - Time-zone field read/write corrected.
 
