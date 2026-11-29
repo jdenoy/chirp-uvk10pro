@@ -37,6 +37,10 @@ from chirp.settings import (RadioSettings, RadioSettingGroup, RadioSetting,
 
 LOG = logging.getLogger(__name__)
 
+# Driver version. Bump on every released change so a user can tell which build
+# they loaded; it is also written to the CHIRP log on connect.
+MODULE_VERSION = "0.2"
+
 # ======================================================================
 # Protocol layer (reverse-engineered framing and message set).
 # ======================================================================
@@ -757,8 +761,9 @@ class UVK10Pro(chirp_common.CloneModeRadio):
                 "No reply to the connect message. Is this a UV-K10 Pro, cable "
                 "seated, radio on?")
         info = parse_conn_rsp(p)
-        LOG.info("UV-K10 Pro: version=%s params_version=%d password=%s",
-                 info["version"], info["params_version"], info["password_set"])
+        LOG.info("UV-K10 Pro driver v%s: version=%s params_version=%d "
+                 "password=%s", MODULE_VERSION, info["version"],
+                 info["params_version"], info["password_set"])
         if info["params_version"] != 0:
             raise errors.RadioError(
                 "Radio reports parameter-structure version %d; this driver "
