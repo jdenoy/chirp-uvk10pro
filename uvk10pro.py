@@ -39,7 +39,7 @@ LOG = logging.getLogger(__name__)
 
 # Driver version. Bump on every released change so a user can tell which build
 # they loaded; it is also written to the CHIRP log on connect.
-MODULE_VERSION = "0.2"
+MODULE_VERSION = "0.2.1"
 
 # ======================================================================
 # Protocol layer (reverse-engineered framing and message set).

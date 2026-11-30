@@ -1,6 +1,6 @@
 # CHIRP driver for the Quansheng UV-K10 Pro
 
-**Version 0.2**
+**Version 0.2.1**
 
 A [CHIRP](https://chirp.danplanet.com) loadable module that programs the
 Quansheng UV-K10 Pro over its USB-C cable. Maintained by F4WAT.
@@ -55,6 +55,9 @@ calibration data, the CPS password or the factory/hidden parameter area.
 GPLv3. See the header of `uvk10pro.py`.
 
 ## Changelog
+
+### 0.2.1
+- New channels now default to squelch 1 instead of 0 (open).
 
 ### 0.2
 - Power: all three radio levels (Low / Mid / High) instead of two; "High" no
