@@ -1490,6 +1490,7 @@ class UVK10Pro(chirp_common.CloneModeRadio):
                      or int(ch.rx_freq) in (0, 0xFFFFFFFF))
         if was_empty:
             ch.set_raw(b"\x00" * 64)
+            ch.sq = 1          # default squelch for a brand-new channel (not 0)
 
         self._memobj.channel_flag[n] = bidx
         ch.rx_freq = mem.freq // 10
